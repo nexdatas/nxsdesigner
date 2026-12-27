@@ -478,6 +478,7 @@ class MainWindow(QMainWindow):
         # Component list menu
         self.componentListMenuActions = (
             self.ui.actionNew,
+            self.ui.actionCloneComponent,
             self.ui.actionEditComponent,
             self.ui.actionMergeComponentItems,
             self.ui.actionClose,

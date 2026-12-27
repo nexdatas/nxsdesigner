@@ -25,6 +25,7 @@ from PyQt5.QtGui import QKeySequence
 
 from .ListCommands import (
     ComponentNew,
+    ComponentClone,
     ComponentRemove,
     ComponentListChanged,
     DataSourceNew,
@@ -62,6 +63,9 @@ class ListSlots(object):
             "actionNew": [
                 "&New", "componentNew",
                 QKeySequence.New, "componentnew", "Create a new component"],
+            "actionCloneComponent": [
+                "&Clone Component", "componentClone",
+                "", "copy", "Clone the selected component without saving"],
             "actionNewDataSource": [
                 "&New DataSource", "dsourceNew",
                 "Ctrl+Shift+N", "dsourceadd",
@@ -106,6 +110,19 @@ class ListSlots(object):
         cmd = ComponentNew(self.main)
         self.undoStack.push(cmd)
 
+    @staticmethod
+    def _canClone(source):
+        if not source or not source.instance:
+            return False
+        doc = source.instance.document
+        return doc is not None and not doc.documentElement().isNull()
+
+    # clone component action
+    def componentClone(self):
+        source = self.main.componentList.currentListElement()
+        if self._canClone(source):
+            self.undoStack.push(ComponentClone(self.main, source))
+
     # new datasource action
     # \brief It creates a new datasource
     def dsourceNew(self):
@@ -142,6 +159,7 @@ class ListSlots(object):
         self.main.deselectComponentSubWindow()
 
         did = self.main.componentList.currentListElement()
+        self.main.ui.actionCloneComponent.setEnabled(self._canClone(did))
         if did and hasattr(did, 'id'):
             self.main.componentContent(did.id)
 

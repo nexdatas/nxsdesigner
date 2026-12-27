@@ -39,6 +39,7 @@ import MapDlg_test
 import SourceViewDlg_test
 import NodeDlg_test
 import ComponentItem_test
+import ComponentClone_test
 import ComponentModel_test
 import DomTools_test
 import RichAttributeDlg_test
@@ -141,6 +142,9 @@ def main():
 
     suite.addTests(
         unittest.defaultTestLoader.loadTestsFromModule(ComponentItem_test))
+
+    suite.addTests(
+        unittest.defaultTestLoader.loadTestsFromModule(ComponentClone_test))
 
     suite.addTests(
         unittest.defaultTestLoader.loadTestsFromModule(ComponentModel_test))

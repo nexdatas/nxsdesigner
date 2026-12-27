@@ -24,6 +24,7 @@
 from PyQt5.QtWidgets import (QMessageBox, QUndoCommand)
 
 from .Component import Component
+from .EditCommands import ComponentEdit
 from .LabeledObject import LabeledObject
 
 import logging
@@ -70,6 +71,35 @@ class ComponentNew(QUndoCommand):
                     self.receiver.ui.mdi.closeActiveSubWindow()
 
         logger.debug("UNDO componentNew")
+
+
+# Clone the current document once, including edits not yet saved to disk.
+class ComponentClone(ComponentNew):
+
+    def __init__(self, receiver, source, parent=None):
+        super().__init__(receiver, parent)
+        self.setText("Clone Component")
+        self._sourceId = source.id
+        components = receiver.componentList
+        name = components.cloneName(source.name)
+        clone = Component(components)
+        self._comp = LabeledObject(name, clone)
+        self._comp.savedName = ""
+        clone.id = self._comp.id
+        clone.directory = components.directory
+        clone.setName(name)
+        clone.document = source.instance.document.cloneNode(True).toDocument()
+        clone.fetchElements()
+
+    def redo(self):
+        components = self.receiver.componentList
+        self._comp.instance.viewAttributes(components.viewAttributes())
+        components.addElement(self._comp, False)
+        ComponentEdit(self.receiver).redo()
+
+    def undo(self):
+        super().undo()
+        self.receiver.componentList.populateElements(self._sourceId)
 
 
 # Command which removes the current component from the component list

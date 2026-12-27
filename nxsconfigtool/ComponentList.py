@@ -22,6 +22,7 @@
 
 """ component list widget """
 
+import os
 
 from .Component import Component
 from .ElementList import ElementList
@@ -86,6 +87,18 @@ class ComponentList(ElementList):
         dlg.name = name
         dlg.createGUI()
         return dlg
+
+    # Avoid both open components and files not loaded in the list.
+    def cloneName(self, name):
+        names = {os.path.normcase(cp.name) for cp in self.elements.values()}
+        base = (os.path.basename(name) or "component") + "_copy"
+        candidate = base
+        number = 2
+        while os.path.normcase(candidate) in names or os.path.lexists(
+                os.path.join(self.directory, candidate + self.extention)):
+            candidate = base + str(number)
+            number += 1
+        return candidate
 
     def dataSourceComponents(self, datasource):
         comps = set()
