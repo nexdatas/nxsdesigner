@@ -50,6 +50,7 @@
     <addaction name="actionSave"/>
     <addaction name="actionSaveAs"/>
     <addaction name="actionSaveAll"/>
+    <addaction name="actionSaveComponentDataSources"/>
     <addaction name="separator"/>
     <addaction name="actionLoadDataSource"/>
     <addaction name="actionSaveDataSource"/>
@@ -118,6 +119,7 @@
     <addaction name="actionFetchComponentsServer"/>
     <addaction name="actionStoreComponentServer"/>
     <addaction name="actionStoreAllComponentsServer"/>
+    <addaction name="actionStoreComponentDataSourcesServer"/>
     <addaction name="actionDeleteComponentServer"/>
     <addaction name="separator"/>
     <addaction name="actionFetchDataSourcesServer"/>
@@ -407,6 +409,11 @@
     <string>Write all components into files</string>
    </property>
   </action>
+  <action name="actionSaveComponentDataSources">
+   <property name="text">
+    <string>Save Component DataSources...</string>
+   </property>
+  </action>
   <action name="actionSaveAllDataSources">
    <property name="text">
     <string>Save All DataSources</string>
@@ -656,6 +663,11 @@
   <action name="actionStoreAllComponentsServer">
    <property name="text">
     <string>Store &amp;All Components</string>
+   </property>
+  </action>
+  <action name="actionStoreComponentDataSourcesServer">
+   <property name="text">
+    <string>Store Component DataSources...</string>
    </property>
   </action>
   <action name="actionDeleteComponentServer">

@@ -1257,41 +1257,49 @@ class Component(object):
         self.fetchElements()
         self._hideFrame()
 
-    # fetches tags with a given name  from the node branch
-    # \param name of the
-    # \returns dictionary with the required tags
-    def _getTags(self, node, tagName):
-        ds = {}
-        if node:
-            children = node.childNodes()
-            for c1 in range(children.count()):
-                child = children.item(c1)
-                if child.nodeName() == tagName:
-                    attr = child.attributes()
-                    if attr.contains("name"):
-                        name = str(attr.namedItem("name").nodeValue())
-                    else:
-                        self._tagCnt += 1
-                        name = "__datasource__%s" % self._tagCnt
-                    ds[name] = self._nodeToString(child)
+    # yields the names and nodes of the requested tags
+    def _iterTags(self, node, tagName):
+        children = node.childNodes()
+        for index in range(children.count()):
+            child = children.item(index)
+            if child.nodeName() == tagName:
+                attr = child.attributes()
+                if attr.contains("name"):
+                    name = str(attr.namedItem("name").nodeValue())
+                else:
+                    self._tagCnt += 1
+                    name = "__datasource__%s" % self._tagCnt
+                yield name, child
 
-            child = node.firstChild()
-            if child:
-                while not child.isNull():
-                    childElem = child.toElement()
-                    if childElem:
-                        ds.update(self._getTags(childElem, tagName))
-                    child = child.nextSibling()
-
-        return ds
+        child = node.firstChildElement()
+        while not child.isNull():
+            yield from self._iterTags(child, tagName)
+            child = child.nextSiblingElement()
 
     # fetches the datasources from the component
+    # \param standalone wrap each datasource in its own definition
     # \returns dictionary with datasources
-    def getDataSources(self):
+    def getDataSources(self, standalone=False):
         ds = {}
         if hasattr(self.document, "toString"):
             self._tagCnt = 0
-            ds.update(self._getTags(self.document, "datasource"))
+            for name, node in self._iterTags(self.document, "datasource"):
+                if not standalone:
+                    ds[name] = self._nodeToString(node)
+                    continue
+                if not name.strip():
+                    raise ValueError("Empty datasource name")
+                doc = QDomDocument()
+                doc.appendChild(doc.createProcessingInstruction(
+                    "xml", "version='1.0'"))
+                definition = doc.createElement("definition")
+                doc.appendChild(definition)
+                definition.appendChild(doc.importNode(node, True))
+                xml = str(doc.toString(2))
+                if name in ds and ds[name] != xml:
+                    raise ValueError(
+                        "Conflicting definitions for datasource '%s'" % name)
+                ds[name] = xml
         return ds
 
     # fetches the datasources from the component

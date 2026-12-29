@@ -30,6 +30,7 @@ from .ServerCommands import (
     ServerFetchComponents,
     ServerStoreComponent,
     ServerStoreAllComponents,
+    ServerStoreComponentDataSources,
     ServerDeleteComponent,
     ServerSetMandatoryComponent,
     ServerGetMandatoryComponents,
@@ -83,6 +84,11 @@ class ServerSlots(object):
                 "&Store All Components", "serverStoreAllComponents",
                 "", "serverstoreallcomponents",
                 "Store all components in the configuration server"],
+
+            "actionStoreComponentDataSourcesServer": [
+                "Store Component DataSources...",
+                "serverStoreComponentDataSources", "", "dsourcesave",
+                "Store the selected component's datasources on the server"],
 
             "actionDeleteComponentServer": [
                 "&Delete Component", "serverDeleteComponent",
@@ -204,6 +210,11 @@ class ServerSlots(object):
         cmd = ServerStoreAllComponents(self.main)
         cmd.redo()
         self.undoStack.clear()
+
+    # store the embedded datasources without changing the open lists
+    def serverStoreComponentDataSources(self):
+        cmd = ServerStoreComponentDataSources(self.main)
+        cmd.redo()
 
     # delete server component action
     # \brief It deletes the current component from the configuration server
