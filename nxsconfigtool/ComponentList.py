@@ -88,9 +88,10 @@ class ComponentList(ElementList):
         dlg.createGUI()
         return dlg
 
-    # Avoid both open components and files not loaded in the list.
-    def cloneName(self, name):
+    # Avoid open components, files on disk and names on the server.
+    def cloneName(self, name, serverNames=()):
         names = {os.path.normcase(cp.name) for cp in self.elements.values()}
+        names.update(os.path.normcase(n) for n in serverNames)
         base = (os.path.basename(name) or "component") + "_copy"
         candidate = base
         number = 2

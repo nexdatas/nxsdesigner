@@ -76,12 +76,11 @@ class ComponentNew(QUndoCommand):
 # Clone the current document once, including edits not yet saved to disk.
 class ComponentClone(ComponentNew):
 
-    def __init__(self, receiver, source, parent=None):
+    def __init__(self, receiver, source, name, parent=None):
         super().__init__(receiver, parent)
         self.setText("Clone Component")
         self._sourceId = source.id
         components = receiver.componentList
-        name = components.cloneName(source.name)
         clone = Component(components)
         self._comp = LabeledObject(name, clone)
         self._comp.savedName = ""

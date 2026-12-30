@@ -97,6 +97,7 @@ class ComponentEdit(QUndoCommand):
                 self._subwindow.resize(680, 560)
                 self._cpEdit.dialog.show()
             self._cp.instance = self._cpEdit
+            self.receiver.slots["List"].updateCloneAction()
 
         logger.debug("EXEC componentEdit")
 

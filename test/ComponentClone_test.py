@@ -3,8 +3,12 @@
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import Mock, patch
 from xml.etree import ElementTree
 
+from PyQt5.QtWidgets import QMessageBox
+
+from nxsconfigtool.ConfigurationServer import ConfigurationServer
 from nxsconfigtool.MainWindow import MainWindow
 
 
@@ -30,6 +34,18 @@ class ComponentCloneTest(unittest.TestCase):
         self.assertTrue(self.action.isEnabled())
         self.components.ui.elementListWidget.setCurrentRow(-1)
         self.assertFalse(self.action.isEnabled())
+
+    def test_edit_new_component_enables_clone(self):
+        self.window.ui.actionNew.trigger()
+        source = self.components.currentListElement()
+        self.assertFalse(self.action.isEnabled())
+        self.window.ui.actionEditComponent.trigger()
+        self.assertIs(self.components.currentListElement(), source)
+        self.assertTrue(self.action.isEnabled())
+        self.action.trigger()
+        clone = self.components.currentListElement()
+        self.assertEqual(clone.name, "component_copy")
+        self.assertEqual(clone.instance.get(), source.instance.get())
 
     def test_clone_current_document(self):
         self.window.setComponents({
@@ -88,6 +104,75 @@ class ComponentCloneTest(unittest.TestCase):
         self.assertIsNotNone(self.window.subWindow(
             restored.instance, self.window.ui.mdi.subWindowList()))
         self.assertEqual(path.read_text(), "reserved")
+
+    def test_server_names_checked_once(self):
+        server = self.window.configServer = ConfigurationServer()
+        server._proxy = Mock()
+        server._proxy.command_inout.return_value = ["beam_copy", "beam_copy3"]
+        server.connected = True
+        self.window.setComponents({"beam": "<definition/>"})
+        (self.directory / "beam_copy2.xml").write_text("reserved")
+        self.action.trigger()
+        self.assertEqual(self.components.currentListElement().name,
+                         "beam_copy4")
+        self.window.undoStack.undo()
+        self.window.undoStack.redo()
+        self.assertEqual(self.components.currentListElement().name,
+                         "beam_copy4")
+        server._proxy.command_inout.assert_called_once_with(
+            "AvailableComponents")
+
+    def test_failed_server_lookup_does_not_create_copy(self):
+        server = self.window.configServer = ConfigurationServer()
+        server._proxy = Mock()
+        server._proxy.command_inout.side_effect = RuntimeError("offline")
+        server.connected = True
+        self.window.setComponents({"beam": "<definition/>"})
+        source = self.components.currentListElement()
+        with patch.object(QMessageBox, "warning") as warning:
+            self.action.trigger()
+            warning.assert_called_once()
+        self.assertIs(self.components.currentListElement(), source)
+        self.assertEqual(self.window.undoStack.count(), 0)
+        server.connected = False
+        self.action.trigger()
+        self.assertEqual(self.components.currentListElement().name,
+                         "beam_copy")
+        server._proxy.command_inout.assert_called_once_with(
+            "AvailableComponents")
+
+    def test_pending_item_edits(self):
+        self.window.setComponents({
+            "beam": '<definition><group name="entry" type="NXentry"/>'
+                    '</definition>'})
+        self.window.ui.actionEditComponent.trigger()
+        source = self.components.currentListElement()
+        view = source.instance.view
+        root = view.model().index(0, 0)
+        view.setCurrentIndex(view.model().index(0, 0, root))
+        form = source.instance.dialog.ui.widget.ui
+        form.nameLineEdit.setText("edited")
+        count = self.window.undoStack.count()
+        with patch.object(QMessageBox, "question",
+                          return_value=QMessageBox.No) as question:
+            self.action.trigger()
+            question.assert_called_once()
+            self.assertEqual(self.window.undoStack.count(), count)
+            self.assertIs(self.components.currentListElement(), source)
+            self.assertEqual(form.nameLineEdit.text(), "edited")
+            question.return_value = QMessageBox.Yes
+            self.action.trigger()
+            clone = self.components.currentListElement()
+            self.assertIsNot(clone, source)
+            self.assertIn('name="entry"', clone.instance.get())
+            self.window.undoStack.undo()
+            self.assertEqual(form.nameLineEdit.text(), "edited")
+            form.applyPushButton.click()
+            question.reset_mock()
+            self.action.trigger()
+            question.assert_not_called()
+            clone = self.components.currentListElement()
+            self.assertIn('name="edited"', clone.instance.get())
 
     def test_save_clone_after_redo(self):
         path = self.directory / "beam.xml"
