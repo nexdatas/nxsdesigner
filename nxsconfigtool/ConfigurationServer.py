@@ -147,13 +147,17 @@ class ConfigurationServer(object):
             self.port = aform.port
             self.connect()
 
+    # fetch names without downloading component definitions
+    def fetchComponentNames(self):
+        if self._proxy and self.connected:
+            return self._proxy.command_inout("AvailableComponents")
+        return []
+
     # fetch all components
     # \returns dictionary with names : xml of components
     def fetchComponents(self):
-        names = []
-        comps = []
         if self._proxy and self.connected:
-            names = self._proxy.command_inout("AvailableComponents")
+            names = self.fetchComponentNames()
 
             try:
                 comps = self._proxy.command_inout("Components", names)

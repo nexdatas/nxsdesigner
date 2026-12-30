@@ -21,7 +21,8 @@
 
 """ abstract Node widget """
 
-from PyQt5.QtWidgets import QDialog
+from PyQt5.QtWidgets import (QCheckBox, QComboBox, QDialog, QLineEdit,
+                             QSpinBox, QTableWidget, QTextEdit)
 from PyQt5.QtCore import (QModelIndex)
 
 try:
@@ -50,6 +51,7 @@ class NodeDlg(QDialog):
 
         #  user interface
         self.ui = None
+        self._appliedValues = None
 
         # external apply action
         self.externalApply = None
@@ -59,6 +61,35 @@ class NodeDlg(QDialog):
 
         # datasource label for templated XML
         self.dsLabel = "datasources"
+
+    def _formValues(self):
+        # The dialog's backing fields are only updated on Apply. Read the
+        # controls, including those in embedded datasource forms, instead.
+        values = {}
+        for kind, read in ((QLineEdit, QLineEdit.text),
+                           (QTextEdit, QTextEdit.toPlainText),
+                           (QComboBox, QComboBox.currentText),
+                           (QCheckBox, QCheckBox.isChecked),
+                           (QSpinBox, QSpinBox.value)):
+            for control in self.findChildren(kind):
+                if control.objectName():
+                    values[control] = read(control)
+        for table in self.findChildren(QTableWidget):
+            # Sorting an attribute table is not an edit.
+            values[table] = sorted(
+                tuple(table.model().index(row, col).data() or ""
+                      for col in range(table.columnCount()))
+                for row in range(table.rowCount()))
+        for name in ("dimLabel", "selLabel"):
+            if hasattr(self.ui, name):
+                values[name] = getattr(self.ui, name).text()
+        return values
+
+    def markApplied(self):
+        self._appliedValues = self._formValues()
+
+    def hasPendingEdits(self):
+        return self._appliedValues != self._formValues()
 
     # connects the save action and stores the apply action
     # \param externalApply apply action

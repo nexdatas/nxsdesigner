@@ -67,25 +67,13 @@ class ComponentEdit(QUndoCommand):
                     self.receiver.componentList.directory
                 self._cpEdit.name = self.receiver.componentList.elements[
                     self._cp.id].name
-                self._cpEdit.createGUI()
-                self._cpEdit.addContextMenu(
-                    self.receiver.contextMenuActions)
                 self._cpEdit.createHeader()
-                self._cpEdit.dialog.setWindowTitle(
-                    "%s [Component]*" % self._cp.name)
             else:
                 self._cpEdit = self._cp.instance
 
-            if hasattr(self._cpEdit, "connectExternalActions"):
-                self._cpEdit.connectExternalActions(
-                    **self.receiver.externalCPActions)
-
             subwindow = self.receiver.subWindow(
                 self._cpEdit, self.receiver.ui.mdi.subWindowList())
-            if subwindow:
-                self.receiver.setActiveSubWindow(subwindow)
-                self._cpEdit.reconnectSaveAction()
-            else:
+            if not subwindow:
                 self._cpEdit.createGUI()
 
                 self._cpEdit.addContextMenu(
@@ -97,12 +85,19 @@ class ComponentEdit(QUndoCommand):
                     self._cpEdit.dialog.setWindowTitle(
                         "%s [Component]" % self._cp.name)
 
-                self._cpEdit.reconnectSaveAction()
+            # Bind the actions after creating the dialog, also on redo.
+            self._cpEdit.connectExternalActions(
+                **self.receiver.externalCPActions)
+            self._cpEdit.reconnectSaveAction()
+            if subwindow:
+                self.receiver.setActiveSubWindow(subwindow)
+            else:
                 self._subwindow = self.receiver.ui.mdi.addSubWindow(
                     self._cpEdit.dialog)
                 self._subwindow.resize(680, 560)
                 self._cpEdit.dialog.show()
             self._cp.instance = self._cpEdit
+            self.receiver.slots["List"].updateCloneAction()
 
         logger.debug("EXEC componentEdit")
 

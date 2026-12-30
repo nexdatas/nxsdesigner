@@ -169,6 +169,7 @@
      <string>&amp;Elements</string>
     </property>
     <addaction name="actionNew"/>
+    <addaction name="actionCloneComponent"/>
     <addaction name="actionEditComponent"/>
     <addaction name="actionMergeComponentItems"/>
     <addaction name="actionClose"/>
@@ -338,6 +339,14 @@
    </property>
    <property name="toolTip">
     <string>Create a new component</string>
+   </property>
+  </action>
+  <action name="actionCloneComponent">
+   <property name="enabled">
+    <bool>false</bool>
+   </property>
+   <property name="text">
+    <string>&amp;Clone Component</string>
    </property>
   </action>
   <action name="actionNewDataSource">

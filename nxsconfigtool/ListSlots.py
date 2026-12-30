@@ -22,9 +22,11 @@
 """ List slots """
 
 from PyQt5.QtGui import QKeySequence
+from PyQt5.QtWidgets import QMessageBox
 
 from .ListCommands import (
     ComponentNew,
+    ComponentClone,
     ComponentRemove,
     ComponentListChanged,
     DataSourceNew,
@@ -62,6 +64,9 @@ class ListSlots(object):
             "actionNew": [
                 "&New", "componentNew",
                 QKeySequence.New, "componentnew", "Create a new component"],
+            "actionCloneComponent": [
+                "&Clone Component", "componentClone",
+                "", "copy", "Clone the selected component without saving"],
             "actionNewDataSource": [
                 "&New DataSource", "dsourceNew",
                 "Ctrl+Shift+N", "dsourceadd",
@@ -106,6 +111,45 @@ class ListSlots(object):
         cmd = ComponentNew(self.main)
         self.undoStack.push(cmd)
 
+    @staticmethod
+    def _canClone(source):
+        if not source or not source.instance:
+            return False
+        doc = source.instance.document
+        return doc is not None and not doc.documentElement().isNull()
+
+    def updateCloneAction(self):
+        source = self.main.componentList.currentListElement()
+        self.main.ui.actionCloneComponent.setEnabled(self._canClone(source))
+
+    # clone component action
+    def componentClone(self):
+        source = self.main.componentList.currentListElement()
+        if not self._canClone(source):
+            return
+        if source.instance.hasPendingItemEdits():
+            answer = QMessageBox.question(
+                self.main, "Clone Component",
+                "The current item has unapplied changes. "
+                "Clone without them? Choose No to go back and apply them.",
+                QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
+            if answer != QMessageBox.Yes:
+                return
+
+        server = self.main.configServer
+        names = ()
+        if server and server.connected:
+            try:
+                names = server.fetchComponentNames()
+            except Exception as error:
+                QMessageBox.warning(
+                    self.main, "Cannot clone component",
+                    "Could not check component names on the configuration "
+                    "server: %s" % error)
+                return
+        name = self.main.componentList.cloneName(source.name, names)
+        self.undoStack.push(ComponentClone(self.main, source, name))
+
     # new datasource action
     # \brief It creates a new datasource
     def dsourceNew(self):
@@ -142,6 +186,7 @@ class ListSlots(object):
         self.main.deselectComponentSubWindow()
 
         did = self.main.componentList.currentListElement()
+        self.updateCloneAction()
         if did and hasattr(did, 'id'):
             self.main.componentContent(did.id)
 

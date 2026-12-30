@@ -308,6 +308,10 @@ class Component(object):
         self._frameLayout.addWidget(self.dialog.ui.widget)
         self.dialog.ui.frame.setLayout(self._frameLayout)
 
+    def hasPendingItemEdits(self):
+        widget = self.dialog.ui.widget if self.dialog else None
+        return hasattr(widget, "hasPendingEdits") and widget.hasPendingEdits()
+
     # applies component item
     # \brief it checks if item widget exists and calls apply of the item widget
     def applyItem(self):
@@ -319,6 +323,7 @@ class Component(object):
 #        import gc
 #        gc.collect()
         self.dialog.ui.widget.apply()
+        self.dialog.ui.widget.markApplied()
 
         self.view.resizeColumnToContents(0)
         self.view.resizeColumnToContents(1)
@@ -748,6 +753,7 @@ class Component(object):
             self._frameLayout.addWidget(self.dialog.ui.widget)
             self.dialog.ui.widget.show()
             self.dialog.ui.frame.show()
+            self.dialog.ui.widget.markApplied()
         else:
             if self.dialog.ui.widget:
                 self.dialog.ui.widget.hide()
