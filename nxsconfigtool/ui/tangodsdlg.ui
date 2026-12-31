@@ -126,7 +126,7 @@
      <item row="7" column="0">
       <widget class="QLabel" name="tClientLabel">
        <property name="toolTip">
-        <string>source of the value of a scan, e.g. the Sardana pool element reading the same attribute; the device is read directly otherwise</string>
+        <string>sources of the value of a scan, separated by spaces, e.g. of the Sardana pool element reading the same attribute; the device is read directly otherwise, without the Group</string>
        </property>
        <property name="text">
         <string>C&amp;lient source:</string>
@@ -139,7 +139,7 @@
      <item row="7" column="1">
       <widget class="QLineEdit" name="tClientLineEdit">
        <property name="toolTip">
-        <string>e.g. haspp08mono:10000/expchan/tangoattributectctrl/35/value</string>
+        <string>e.g. haspp08mono:10000/expchan/tangoattributectctrl/35/value; several sources separated by spaces; the Group is not used with a client source</string>
        </property>
       </widget>
      </item>

@@ -190,6 +190,19 @@ class Merger(QThread):
                 "Incompatible element attributes  %s: " % str(tags),
                 [elem1, elem2])
 
+        if status and tagName == "datasource":
+            # the client sources of a datasource, e.g. of Sardana pool
+            # elements, are not merged with other ones
+            clients1 = self._clientSources(elem1)
+            clients2 = self._clientSources(elem2)
+            if clients1 and clients2 and clients1 != clients2:
+                raise IncompatibleNodeError(
+                    "Incompatible client sources of %s: %s %s" % (
+                        str(self._getAncestors(elem1)),
+                        " ".join(sorted(clients1)),
+                        " ".join(sorted(clients2))),
+                    [elem1, elem2])
+
         if tagName in self.uniqueText:
             text1 = str(DomTools.getText(elem1)).strip()
             text2 = str(DomTools.getText(elem2)).strip()
@@ -201,6 +214,22 @@ class Merger(QThread):
                     [elem1, elem2])
 
         return status
+
+    # provides the client sources of a datasource
+    # \param elem datasource element
+    # \returns set of client sources
+    @classmethod
+    def _clientSources(cls, elem):
+        sources = set()
+        client = elem.firstChildElement(str("client"))
+        while not client.isNull():
+            attr = client.attributes()
+            if attr.contains("source"):
+                source = str(attr.namedItem("source").nodeValue()).strip()
+                if source:
+                    sources.add(source)
+            client = client.nextSiblingElement(str("client"))
+        return sources
 
     # merges the given node elements
     # \param elem1 first node element

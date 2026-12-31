@@ -92,7 +92,8 @@ class CommonDataSource(object):
         for ds, cl in DataSourceDlg.dsTypes.items():
             self.var[ds] = Variables()
             for vr in cl.var.keys():
-                setattr(self.var[ds], vr, cl.var[vr])
+                # copies: the defaults are not shared between datasources
+                setattr(self.var[ds], vr, copy.copy(cl.var[vr]))
 
     # provides the state of the datasource dialog
     # \returns state of the datasource in tuple
@@ -330,6 +331,8 @@ class DataSource(CommonDataSource):
 
         ds = DomTools.getFirstElement(self.document, "datasource")
         if ds:
+            # no values of a previous datasource, e.g. its client source
+            self.clear()
             self.setFromNode(ds)
             if new:
                 self.savedXML = ""

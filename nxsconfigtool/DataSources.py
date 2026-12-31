@@ -678,8 +678,8 @@ class TangoSource(object):
         'encoding': u'',
         # group for Tango DataSources
         'group': u'',
-        # client source, e.g. of the Sardana pool element,
-        # for the value of a scan
+        # client sources separated by spaces, e.g. of the Sardana pool
+        # element, for the value of a scan
         'client': u''
     }
 
@@ -824,13 +824,18 @@ class TangoSource(object):
                 attributeMap.namedItem("group").nodeValue()
                 if attributeMap.contains("group") else "")
 
+        # all client sources, separated by spaces
+        sources = []
         client = self.main.node.firstChildElement(str("client"))
-        datasource.var['TANGO'].client = ""
-        if client.nodeName() == "client":
+        while not client.isNull():
             attributeMap = client.attributes()
-            datasource.var['TANGO'].client = str(
+            source = str(
                 attributeMap.namedItem("source").nodeValue()
-                if attributeMap.contains("source") else "")
+                if attributeMap.contains("source") else "").strip()
+            if source and source not in sources:
+                sources.append(source)
+            client = client.nextSiblingElement(str("client"))
+        datasource.var['TANGO'].client = " ".join(sources)
 
     # copies parameters from form to datasource instance
     # \param datasource class
@@ -856,8 +861,8 @@ class TangoSource(object):
         datasource.var['TANGO'].encoding = str(
             self.ui.tEncodingLineEdit.text())
         datasource.var['TANGO'].group = str(self.ui.tGroupLineEdit.text())
-        datasource.var['TANGO'].client = str(
-            self.ui.tClientLineEdit.text()).strip()
+        datasource.var['TANGO'].client = " ".join(
+            str(self.ui.tClientLineEdit.text()).split())
 
     # creates datasource nodes
     # \param datasource class
@@ -888,10 +893,9 @@ class TangoSource(object):
                                 str(datasource.var['TANGO'].group))
         elem.appendChild(device)
 
-        if datasource.var['TANGO'].client:
+        for source in str(datasource.var['TANGO'].client or "").split():
             client = root.createElement(str("client"))
-            client.setAttribute(str("source"),
-                                str(datasource.var['TANGO'].client))
+            client.setAttribute(str("source"), source)
             elem.appendChild(client)
 
 
