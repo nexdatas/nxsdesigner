@@ -660,7 +660,7 @@ class DBSource(object):
 # TANGO dialog impementation
 class TangoSource(object):
     # allowed subitems
-    subItems = ["device", "record", "doc"]
+    subItems = ["device", "record", "client", "doc"]
 
     # variables
     var = {
@@ -677,7 +677,10 @@ class TangoSource(object):
         # encoding for DevEncoded Tango types
         'encoding': u'',
         # group for Tango DataSources
-        'group': u''
+        'group': u'',
+        # client source, e.g. of the Sardana pool element,
+        # for the value of a scan
+        'client': u''
     }
 
     # \param main datasource dialog
@@ -712,7 +715,9 @@ class TangoSource(object):
             self.ui.tPortLineEdit, self.ui.tEncodingLineEdit)
         self.main.setTabOrder(
             self.ui.tEncodingLineEdit, self.ui.tGroupLineEdit)
-        self.main.setTabOrder(self.ui.tGroupLineEdit, last)
+        self.main.setTabOrder(
+            self.ui.tGroupLineEdit, self.ui.tClientLineEdit)
+        self.main.setTabOrder(self.ui.tClientLineEdit, last)
 
     # updates datasource ui
     # \param datasource class
@@ -738,6 +743,8 @@ class TangoSource(object):
             self.ui.tEncodingLineEdit.setText(datasource.var['TANGO'].encoding)
         if datasource.var['TANGO'].group is not None:
             self.ui.tGroupLineEdit.setText(datasource.var['TANGO'].group)
+        if datasource.var['TANGO'].client is not None:
+            self.ui.tClientLineEdit.setText(datasource.var['TANGO'].client)
 
     # calls updateUi when the name text is changing
     def __tDevNameLineEdit(self):
@@ -817,6 +824,14 @@ class TangoSource(object):
                 attributeMap.namedItem("group").nodeValue()
                 if attributeMap.contains("group") else "")
 
+        client = self.main.node.firstChildElement(str("client"))
+        datasource.var['TANGO'].client = ""
+        if client.nodeName() == "client":
+            attributeMap = client.attributes()
+            datasource.var['TANGO'].client = str(
+                attributeMap.namedItem("source").nodeValue()
+                if attributeMap.contains("source") else "")
+
     # copies parameters from form to datasource instance
     # \param datasource class
     def fromForm(self, datasource):
@@ -841,6 +856,8 @@ class TangoSource(object):
         datasource.var['TANGO'].encoding = str(
             self.ui.tEncodingLineEdit.text())
         datasource.var['TANGO'].group = str(self.ui.tGroupLineEdit.text())
+        datasource.var['TANGO'].client = str(
+            self.ui.tClientLineEdit.text()).strip()
 
     # creates datasource nodes
     # \param datasource class
@@ -870,6 +887,12 @@ class TangoSource(object):
             device.setAttribute(str("group"),
                                 str(datasource.var['TANGO'].group))
         elem.appendChild(device)
+
+        if datasource.var['TANGO'].client:
+            client = root.createElement(str("client"))
+            client.setAttribute(str("source"),
+                                str(datasource.var['TANGO'].client))
+            elem.appendChild(client)
 
 
 # PYEVAL dialog impementation

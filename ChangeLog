@@ -1,3 +1,6 @@
+2026-12-31 Jan Kotanski <jankotan@gmail.com>
+	* add the client source of TANGO datasources, i.e. <client source="..."/>, e.g. of the Sardana pool element for the value of a scan, kept when the datasource is edited
+
 2026-11-25 Jan Kotanski <jankotan@gmail.com>
 	* update URL for the HDRI repository (#78)
 	* remove python2 support
