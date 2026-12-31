@@ -486,12 +486,14 @@ class MainWindow(QMainWindow):
                 self.ui.actionSave,
                 self.ui.actionSaveAs,
                 self.ui.actionSaveAll,
+                self.ui.actionSaveComponentDataSources,
                 self.ui.actionReloadList,
                 self.ui.actionChangeDirectory)},
             None, {"Server": (
                 self.ui.actionFetchComponentsServer,
                 self.ui.actionStoreComponentServer,
                 self.ui.actionStoreAllComponentsServer,
+                self.ui.actionStoreComponentDataSourcesServer,
                 self.ui.actionDeleteComponentServer,
                 self.ui.actionGetMandatoryComponentsServer,
                 self.ui.actionSetComponentMandatoryServer,
@@ -656,6 +658,7 @@ class MainWindow(QMainWindow):
         self.ui.actionFetchComponentsServer.setDisabled(status)
         self.ui.actionStoreComponentServer.setDisabled(status)
         self.ui.actionStoreAllComponentsServer.setDisabled(status)
+        self.ui.actionStoreComponentDataSourcesServer.setDisabled(status)
         self.ui.actionDeleteComponentServer.setDisabled(status)
         self.ui.actionGetMandatoryComponentsServer.setDisabled(status)
         self.ui.actionSetComponentMandatoryServer.setDisabled(status)
@@ -687,6 +690,23 @@ class MainWindow(QMainWindow):
             self.setWindowTitle("NXS Component Designer -||- [%s]" % dev)
         else:
             self.setWindowTitle("NXS Component Designer <-> [%s]" % dev)
+
+    # standalone datasources of the selected component
+    def componentDataSources(self):
+        cp = self.componentList.currentListElement()
+        if cp is None or cp.instance is None:
+            QMessageBox.warning(self, "Component not selected",
+                                "Please select one of the components")
+            return {}
+        try:
+            sources = cp.instance.getDataSources(standalone=True)
+        except ValueError as error:
+            QMessageBox.warning(self, "Component DataSources", str(error))
+            return {}
+        if not sources:
+            QMessageBox.warning(self, "Component DataSources",
+                                "The component has no embedded datasources")
+        return sources
 
     # loads the datasource list
     # \brief It loads the datasource list from the default directory

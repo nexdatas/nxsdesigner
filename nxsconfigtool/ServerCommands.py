@@ -1175,6 +1175,61 @@ class ServerStoreAllComponents(QUndoCommand):
         logger.debug("UNDO componentStoreAll")
 
 
+# Store the embedded datasources of one component on the server
+class ServerStoreComponentDataSources(QUndoCommand):
+
+    def __init__(self, receiver, parent=None):
+        QUndoCommand.__init__(self, parent)
+        self.receiver = receiver
+
+    def redo(self):
+        sources = self.receiver.componentDataSources()
+        if not sources:
+            return
+        title = "Store Component DataSources"
+        server = self.receiver.configServer
+        if not server or not server.connected:
+            QMessageBox.warning(self.receiver, title, "Server not connected")
+            return
+        try:
+            existing = set(server.availableDataSources())
+        except Exception as error:
+            QMessageBox.warning(self.receiver, title,
+                                "Cannot list datasources: %s" % error)
+            return
+        replace = sorted(existing.intersection(sources))
+        if replace and QMessageBox.question(
+                self.receiver, title,
+                "Replace %s on %s?" %
+                (", ".join(replace), server.getDeviceName()),
+                QMessageBox.Yes | QMessageBox.No,
+                QMessageBox.No) != QMessageBox.Yes:
+            return
+
+        progress = QProgressDialog("Storing DataSources", "Cancel",
+                                   0, len(sources), self.receiver)
+        progress.setWindowTitle(title)
+        progress.setWindowModality(Qt.WindowModal)
+        stored = 0
+        for name, xml in sources.items():
+            progress.setValue(stored)
+            if progress.wasCanceled():
+                break
+            try:
+                server.storeDataSource(name, xml)
+            except Exception as error:
+                progress.close()
+                QMessageBox.warning(
+                    self.receiver, title,
+                    "Stored %d of %d datasources. Failed to store %s: %s" %
+                    (stored, len(sources), name, error))
+                return
+            stored += 1
+        progress.close()
+        self.receiver.statusBar().showMessage(
+            "Stored %d of %d datasources" % (stored, len(sources)), 5000)
+
+
 # Command which saves all the datasources in files
 class ServerStoreAllDataSources(QUndoCommand):
 

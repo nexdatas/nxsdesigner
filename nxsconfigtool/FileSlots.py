@@ -28,6 +28,7 @@ from .FileCommands import (
     DataSourceOpen,
     ComponentSave,
     ComponentSaveAll,
+    ComponentSaveDataSources,
     ComponentSaveAs,
     ComponentChangeDirectory,
     DataSourceSaveAll,
@@ -95,6 +96,10 @@ class FileSlots(object):
             "actionSaveAll": [
                 "Save All", "componentSaveAll",
                 "", "componentsaveall", "Write all components into files"],
+            "actionSaveComponentDataSources": [
+                "Save Component DataSources...", "componentSaveDataSources",
+                "", "dsourcesave",
+                "Save the selected component's datasources in files"],
             "actionSaveAllDataSources": [
                 "Save All DataSources", "dsourceSaveAll",
                 "", "dsourcessaveall", "Write all data sources in files"],
@@ -208,6 +213,11 @@ class FileSlots(object):
         cmd = ComponentSaveAll(self.main)
         cmd.redo()
         self.undoStack.clear()
+
+    # save the embedded datasources without changing the open lists
+    def componentSaveDataSources(self):
+        cmd = ComponentSaveDataSources(self.main)
+        cmd.redo()
 
     # save all datasource item action
     # \brief It saves the changes in all datasources item

@@ -23,7 +23,7 @@
 
 from PyQt5.QtWidgets import (QMessageBox, QFileDialog, QUndoCommand,
                              QProgressDialog)
-from PyQt5.QtCore import (Qt, QFileInfo)
+from PyQt5.QtCore import (Qt, QFileInfo, QIODevice, QSaveFile)
 
 from .DataSourceDlg import CommonDataSourceDlg
 from . import DataSource
@@ -31,6 +31,7 @@ from .ComponentDlg import ComponentDlg
 from .Component import Component
 from .LabeledObject import LabeledObject
 
+import os
 import logging
 # message logger
 logger = logging.getLogger("nxsdesigner")
@@ -426,6 +427,80 @@ class ComponentChangeDirectory(QUndoCommand):
         self.receiver.loadComponents()
 
         logger.debug("EXEC componentChangeDirectory")
+
+
+# Save the embedded datasources of one component in separate files
+class ComponentSaveDataSources(QUndoCommand):
+
+    def __init__(self, receiver, parent=None):
+        QUndoCommand.__init__(self, parent)
+        self.receiver = receiver
+
+    def redo(self):
+        sources = self.receiver.componentDataSources()
+        if not sources:
+            return
+        title = "Save Component DataSources"
+        dslist = self.receiver.sourceList
+        directory = QFileDialog.getExistingDirectory(
+            self.receiver, title, dslist.directory)
+        if not directory:
+            return
+
+        files = {}
+        names = set()
+        openfiles = set()
+        for element in dslist.elements.values():
+            instance = element.instance
+            folder = getattr(instance, "directory", None) or dslist.directory
+            for label in (element.name, element.savedName):
+                if label:
+                    openfiles.add(os.path.realpath(os.path.join(
+                        folder, label + dslist.extention)).casefold())
+        existing = 0
+        for name, xml in sources.items():
+            base = dslist.dashName(name)
+            if not base or base.casefold() in names:
+                QMessageBox.warning(
+                    self.receiver, title,
+                    "No unique file name for datasource '%s' "
+                    "(file names are compared ignoring case)" % name)
+                return
+            names.add(base.casefold())
+            path = os.path.join(directory, base + dslist.extention)
+            if os.path.realpath(path).casefold() in openfiles:
+                QMessageBox.warning(
+                    self.receiver, title,
+                    "Cannot overwrite an open datasource: %s. "
+                    "Choose another directory." % path)
+                return
+            if os.path.islink(path) or os.path.isdir(path):
+                QMessageBox.warning(self.receiver, title,
+                                    "Cannot replace %s" % path)
+                return
+            if os.path.exists(path):
+                existing += 1
+            files[path] = xml
+
+        if existing and QMessageBox.question(
+                self.receiver, title,
+                "Overwrite %d existing datasource file(s) in %s?" %
+                (existing, directory), QMessageBox.Yes | QMessageBox.No,
+                QMessageBox.No) != QMessageBox.Yes:
+            return
+
+        for count, (path, xml) in enumerate(files.items()):
+            output = QSaveFile(path)
+            data = xml.encode("utf-8")
+            if (not output.open(QIODevice.WriteOnly) or
+                    output.write(data) != len(data) or not output.commit()):
+                QMessageBox.warning(
+                    self.receiver, title,
+                    "Saved %d of %d datasources. Failed to save %s: %s" %
+                    (count, len(files), path, output.errorString()))
+                return
+        self.receiver.statusBar().showMessage(
+            "Saved %d datasources in %s" % (len(files), directory), 5000)
 
 
 # Command which saves all the datasources in files
