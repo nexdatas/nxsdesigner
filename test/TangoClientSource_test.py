@@ -28,6 +28,7 @@ from PyQt5.QtXml import QDomDocument
 
 from nxsconfigtool.DataSource import DataSource
 from nxsconfigtool.Merger import Merger
+from nxsconfigtool.Component import Component
 from nxsconfigtool.Errors import IncompatibleNodeError
 
 #: (:class:`PyQt5.QtWidgets.QApplication`) the application of the tests
@@ -111,6 +112,32 @@ class TangoClientSourceTest(unittest.TestCase):
                 self.assertEqual(self.clients(ds), expected)
                 self.assertEqual(ds.var["TANGO"].client, " ".join(expected))
 
+    def test_apply_duplicated_clients(self):
+        ds = self.datasource()
+        self.lineEdit(ds).setText("%s %s %s %s" % (POOL, POOL2, POOL, POOL2))
+        ds.apply()
+        self.assertEqual(self.clients(ds), [POOL, POOL2])
+        self.assertEqual(ds.var["TANGO"].client, "%s %s" % (POOL, POOL2))
+
+    def test_client_only_in_tango(self):
+        doc = QDomDocument()
+        doc.setContent("<definition>"
+                       "<datasource type='TANGO' name='a'/>"
+                       "<datasource type='PYEVAL' name='b'/>"
+                       "<datasource type='CLIENT' name='c'/>"
+                       "<field name='f'/></definition>")
+        nodes = doc.elementsByTagName("datasource")
+        tango, pyeval, client = [nodes.item(i) for i in range(3)]
+        field = doc.elementsByTagName("field").item(0)
+        allowed = Component._isAllowedChild
+        self.assertTrue(allowed("client", tango))
+        for node in (pyeval, client, field, None):
+            self.assertFalse(allowed("client", node))
+        # the other children as before
+        for node in (tango, pyeval, client):
+            self.assertTrue(allowed("record", node))
+            self.assertTrue(allowed("doc", node))
+
     def test_without_client(self):
         ds = self.datasource(())
         self.assertEqual(ds.var["TANGO"].client, "")
@@ -130,6 +157,15 @@ class TangoClientSourceTest(unittest.TestCase):
         # the defaults are not shared
         self.assertIsNot(ds.var["DB"].parameters,
                          DataSource().var["DB"].parameters)
+        # no name and doc of the previous datasource
+        ds.set(XML % (CLIENT % POOL))
+        self.assertEqual(ds.dataSourceName, "temp_ap")
+        ds.set("<?xml version='1.0'?><definition>"
+               "<datasource type='TANGO'><device name='a/b/c' "
+               "member='attribute'/><record name='v'/></datasource>"
+               "</definition>")
+        self.assertEqual(ds.dataSourceName, "")
+        self.assertEqual(ds.var["TANGO"].client, "")
 
     def merge(self, clients1, clients2):
         field = ("<field name='value'>%s</field>" % (XML % "".join(
@@ -164,6 +200,17 @@ class TangoClientSourceTest(unittest.TestCase):
         error, clients = self.merge((), ())
         self.assertIsNone(error)
         self.assertEqual(clients, [])
+        # one set contains the other one: the union
+        for clients1, clients2 in (((POOL, POOL2), (POOL,)),
+                                   ((POOL2,), (POOL, POOL2))):
+            with self.subTest(clients=(clients1, clients2)):
+                error, clients = self.merge(clients1, clients2)
+                self.assertIsNone(error)
+                self.assertEqual(sorted(clients), sorted([POOL, POOL2]))
+        # overlapping, but neither contains the other one
+        pool3 = POOL.replace("/35/", "/37/")
+        error, _ = self.merge((POOL, POOL2), (POOL, pool3))
+        self.assertIsInstance(error, IncompatibleNodeError)
 
 
 if __name__ == '__main__':

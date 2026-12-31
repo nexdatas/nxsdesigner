@@ -164,7 +164,7 @@ class Merger(QThread):
         name1 = attr1.namedItem("name").nodeValue() \
             if attr1.contains("name") else ""
         name2 = attr2.namedItem("name").nodeValue() \
-            if attr1.contains("name") else ""
+            if attr2.contains("name") else ""
 
         if name1 != name2 and name1 and name2:
             if tagName in self._singles:
@@ -192,10 +192,12 @@ class Merger(QThread):
 
         if status and tagName == "datasource":
             # the client sources of a datasource, e.g. of Sardana pool
-            # elements, are not merged with other ones
+            # elements: merged into their union if one of them contains
+            # the other one, incompatible otherwise
             clients1 = self._clientSources(elem1)
             clients2 = self._clientSources(elem2)
-            if clients1 and clients2 and clients1 != clients2:
+            if clients1 and clients2 and not (
+                    clients1 <= clients2 or clients2 <= clients1):
                 raise IncompatibleNodeError(
                     "Incompatible client sources of %s: %s %s" % (
                         str(self._getAncestors(elem1)),

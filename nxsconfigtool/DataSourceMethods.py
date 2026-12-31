@@ -495,7 +495,7 @@ class DataSourceMethods(object):
         if not self.__dialog.node:
             return
         # no values of a previous datasource, e.g. its client source
-        self.__datasource.clear()
+        self.__datasource.reset()
         self.setFromNode(self.__dialog.node)
 
         return True

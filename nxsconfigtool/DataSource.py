@@ -95,6 +95,14 @@ class CommonDataSource(object):
                 # copies: the defaults are not shared between datasources
                 setattr(self.var[ds], vr, copy.copy(cl.var[vr]))
 
+    # resets the datasource before another one is loaded
+    # \brief It sets the name, type, doc and variables to default values
+    def reset(self):
+        self.dataSourceType = 'CLIENT'
+        self.dataSourceName = u''
+        self.doc = u''
+        self.clear()
+
     # provides the state of the datasource dialog
     # \returns state of the datasource in tuple
     def getState(self):
@@ -332,7 +340,7 @@ class DataSource(CommonDataSource):
         ds = DomTools.getFirstElement(self.document, "datasource")
         if ds:
             # no values of a previous datasource, e.g. its client source
-            self.clear()
+            self.reset()
             self.setFromNode(ds)
             if new:
                 self.savedXML = ""

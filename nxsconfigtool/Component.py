@@ -427,6 +427,19 @@ class Component(object):
         if self.document and doc and doc.hasChildNodes():
             return self.document.importNode(doc.firstChild(), True)
 
+    # checks if the child is allowed in the node: the client sources
+    #     only in TANGO datasources, as the other datasource types drop them
+    # \param name name of the child tag
+    # \param node parent DOM node
+    # \returns True if the child is allowed
+    @classmethod
+    def _isAllowedChild(cls, name, node):
+        if name != "client":
+            return True
+        if node is None or str(node.nodeName()) != "datasource":
+            return False
+        return str(node.toElement().attribute("type")) == "TANGO"
+
     # pastes the component item from the clipboard into the component tree
     # \returns True on success
     def pasteItem(self):
@@ -453,6 +466,8 @@ class Component(object):
             return
 
         node = sel.node
+        if not self._isAllowedChild(name, node):
+            return
 
         self.dialog.ui.widget.node = node
         if index.column() != 0:
@@ -482,6 +497,8 @@ class Component(object):
         if not sel or not index.isValid():
             return
         node = sel.node
+        if not self._isAllowedChild(name, node):
+            return
         self.dialog.ui.widget.node = node
         child = self.dialog.ui.widget.root.createElement(str(name))
         if index.column() != 0:

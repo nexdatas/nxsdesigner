@@ -861,8 +861,12 @@ class TangoSource(object):
         datasource.var['TANGO'].encoding = str(
             self.ui.tEncodingLineEdit.text())
         datasource.var['TANGO'].group = str(self.ui.tGroupLineEdit.text())
-        datasource.var['TANGO'].client = " ".join(
-            str(self.ui.tClientLineEdit.text()).split())
+        # sources separated by spaces, without duplicates
+        sources = []
+        for source in str(self.ui.tClientLineEdit.text()).split():
+            if source not in sources:
+                sources.append(source)
+        datasource.var['TANGO'].client = " ".join(sources)
 
     # creates datasource nodes
     # \param datasource class
