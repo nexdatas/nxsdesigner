@@ -43,7 +43,6 @@ class ComponentDataSourcesTest(unittest.TestCase):
                   '<record name="µm"/></datasource>')
         component = self.selectComponent(
             '<field>%s</field><field>%s</field>'
-            '<field><datasource type="CLIENT"/></field>'
             '<field>$datasources.link</field>' % (source, source))
         self.window.setDataSources({"other": source}, new=True)
         other = self.window.sourceList.currentListElement()
@@ -53,7 +52,7 @@ class ComponentDataSourcesTest(unittest.TestCase):
         self.save.trigger()
         self.warning.assert_not_called()
         self.assertEqual(sorted(p.name for p in self.directory.iterdir()),
-                         ["__datasource__1.ds.xml", "motor_x.ds.xml"])
+                         ["motor_x.ds.xml"])
         root = ET.parse(self.directory / "motor_x.ds.xml").getroot()
         self.assertEqual(root.tag, "definition")
         self.assertEqual(root.find("datasource").get("name"), "motor/x")
@@ -68,6 +67,8 @@ class ComponentDataSourcesTest(unittest.TestCase):
         server = ConfigurationServer()
         server.setServer("localhost:10000/test/server/1")
         server.connected = True
+        server._proxy = Mock()
+        server._proxy.command_inout.return_value = []
         server.storeDataSource = Mock()
         self.window.configServer = server
         self.window.disableServer(False)
@@ -78,9 +79,16 @@ class ComponentDataSourcesTest(unittest.TestCase):
                              '<datasource name="monitor" type="CLIENT"/>')
         self.assertFalse(self.store.isEnabled())
         server = self.connectServer()
+        server._proxy.command_inout.return_value = ["monitor", "other"]
         self.question.return_value = QMessageBox.No
         self.store.trigger()
         server.storeDataSource.assert_not_called()
+        server._proxy.command_inout.assert_called_once_with(
+            "AvailableDataSources")
+        message = self.question.call_args[0][2]
+        self.assertIn("monitor", message)
+        self.assertNotIn("motor/x", message)
+        self.assertNotIn("other", message)
         self.question.return_value = QMessageBox.Yes
         self.store.trigger()
         self.warning.assert_not_called()
@@ -152,3 +160,60 @@ class ComponentDataSourcesTest(unittest.TestCase):
         self.save.trigger()
         self.warning.assert_called_once()
         self.choose.assert_not_called()
+
+    def test_invalid_names_abort_export(self):
+        server = self.connectServer()
+        for attr in ['', ' name=" "', ' name=" motor "']:
+            self.selectComponent('<datasource name="ok"/>'
+                                 '<datasource%s/>' % attr)
+            self.save.trigger()
+            self.store.trigger()
+            self.choose.assert_not_called()
+            server.storeDataSource.assert_not_called()
+            self.assertEqual(self.warning.call_count, 2)
+            self.warning.reset_mock()
+
+    def test_nested_sources(self):
+        self.selectComponent('<datasource name="calc" type="PYEVAL">'
+                             '<datasource name="m" type="CLIENT"/>'
+                             '</datasource>')
+        self.save.trigger()
+        for name in ["calc", "m"]:
+            path = self.directory / (name + ".ds.xml")
+            self.assertEqual(ET.parse(path).find("datasource").get("name"),
+                             name)
+        root = ET.parse(self.directory / "calc.ds.xml")
+        self.assertEqual(root.find("datasource/datasource").get("name"), "m")
+
+    def test_open_file(self):
+        source = '<datasource name="motor/x" type="CLIENT"/>'
+        self.selectComponent(source)
+        self.window.setDataSources({"motor/x": source}, new=True)
+        path = self.directory / "motor_x.ds.xml"
+        path.write_text("original")
+        self.save.trigger()
+        self.assertIn(path.name, self.warning.call_args[0][2])
+        self.question.assert_not_called()
+        self.assertEqual(path.read_text(), "original")
+
+    def test_case_conflict(self):
+        self.selectComponent('<datasource name="Pos"/>'
+                             '<datasource name="pos"/>')
+        self.save.trigger()
+        self.assertIn("case", self.warning.call_args[0][2])
+        self.assertEqual(list(self.directory.iterdir()), [])
+
+    def test_store_new(self):
+        self.selectComponent('<datasource name="new"/>')
+        server = self.connectServer()
+        self.store.trigger()
+        self.question.assert_not_called()
+        server.storeDataSource.assert_called_once()
+
+    def test_store_list_error(self):
+        self.selectComponent('<datasource name="new"/>')
+        server = self.connectServer()
+        server._proxy.command_inout.side_effect = RuntimeError("offline")
+        self.store.trigger()
+        self.assertIn("offline", self.warning.call_args[0][2])
+        server.storeDataSource.assert_not_called()

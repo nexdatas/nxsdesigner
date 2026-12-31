@@ -449,16 +449,31 @@ class ComponentSaveDataSources(QUndoCommand):
 
         files = {}
         names = set()
+        openfiles = set()
+        for element in dslist.elements.values():
+            instance = element.instance
+            folder = getattr(instance, "directory", None) or dslist.directory
+            for label in (element.name, element.savedName):
+                if label:
+                    openfiles.add(os.path.realpath(os.path.join(
+                        folder, label + dslist.extention)).casefold())
         existing = 0
         for name, xml in sources.items():
             base = dslist.dashName(name)
             if not base or base.casefold() in names:
                 QMessageBox.warning(
                     self.receiver, title,
-                    "No unique file name for datasource '%s'" % name)
+                    "No unique file name for datasource '%s' "
+                    "(file names are compared ignoring case)" % name)
                 return
             names.add(base.casefold())
             path = os.path.join(directory, base + dslist.extention)
+            if os.path.realpath(path).casefold() in openfiles:
+                QMessageBox.warning(
+                    self.receiver, title,
+                    "Cannot overwrite an open datasource: %s. "
+                    "Choose another directory." % path)
+                return
             if os.path.islink(path) or os.path.isdir(path):
                 QMessageBox.warning(self.receiver, title,
                                     "Cannot replace %s" % path)

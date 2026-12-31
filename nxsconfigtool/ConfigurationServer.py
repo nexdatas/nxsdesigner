@@ -167,13 +167,18 @@ class ConfigurationServer(object):
                         comps.append("")
             return dict(zip(names, comps))
 
+    def availableDataSources(self):
+        if not self._proxy or not self.connected:
+            raise RuntimeError("Server not connected")
+        return self._proxy.command_inout("AvailableDataSources")
+
     # fetch all datasources
     # \returns dictionary with names : xml of datasources
     def fetchDataSources(self):
         names = []
         ds = []
         if self._proxy and self.connected:
-            names = self._proxy.command_inout("AvailableDataSources")
+            names = self.availableDataSources()
             try:
                 ds = self._proxy.command_inout("DataSources", names)
             except Exception:

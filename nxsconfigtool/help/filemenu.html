@@ -28,6 +28,11 @@
       <b>File|Save Component DataSources...</b>
       Choose a directory to save each datasource embedded in the selected
       component as a separate .ds.xml file. Apply pending edits first.
+      All datasources must be named. Nested datasources are also saved
+      separately and remain embedded in their parent. File names use
+      the usual conversion (e.g. p09/mot-01.pos becomes p09_mot01pos.ds.xml).
+      Names must be unique after conversion, ignoring case. Choose a
+      different directory if a target file is open in the datasource list.
       The open datasource list is unchanged.
     </p>
 

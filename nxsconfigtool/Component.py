@@ -1287,8 +1287,11 @@ class Component(object):
                 if not standalone:
                     ds[name] = self._nodeToString(node)
                     continue
-                if not name.strip():
-                    raise ValueError("Empty datasource name")
+                if not node.attributes().contains("name") or not name.strip():
+                    raise ValueError("Name all datasources before exporting")
+                if name != name.strip():
+                    raise ValueError(
+                        "Remove leading or trailing spaces from '%s'" % name)
                 doc = QDomDocument()
                 doc.appendChild(doc.createProcessingInstruction(
                     "xml", "version='1.0'"))

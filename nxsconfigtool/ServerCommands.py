@@ -1191,11 +1191,17 @@ class ServerStoreComponentDataSources(QUndoCommand):
         if not server or not server.connected:
             QMessageBox.warning(self.receiver, title, "Server not connected")
             return
-        if QMessageBox.question(
+        try:
+            existing = set(server.availableDataSources())
+        except Exception as error:
+            QMessageBox.warning(self.receiver, title,
+                                "Cannot list datasources: %s" % error)
+            return
+        replace = sorted(existing.intersection(sources))
+        if replace and QMessageBox.question(
                 self.receiver, title,
-                "Store %d datasource(s) on %s? Existing datasources with "
-                "the same names will be replaced." %
-                (len(sources), server.getDeviceName()),
+                "Replace %s on %s?" %
+                (", ".join(replace), server.getDeviceName()),
                 QMessageBox.Yes | QMessageBox.No,
                 QMessageBox.No) != QMessageBox.Yes:
             return
