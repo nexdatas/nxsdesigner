@@ -63,6 +63,7 @@ class TangoClientSourceTest(unittest.TestCase):
             self.addCleanup(patcher.stop)
             patcher.start()
         self.mergers = []
+        self.docs = []
 
     def clients(self, ds):
         root = et.fromstring(ds.get().encode("utf-8"))
@@ -79,17 +80,17 @@ class TangoClientSourceTest(unittest.TestCase):
 
     def test_read(self):
         ds = self.datasource()
-        self.assertEqual(ds.var["TANGO"].client, POOL)
+        self.assertEqual(ds.var["TANGO"].client, [POOL])
         self.assertEqual(ds.var["TANGO"].memberName, "adc3")
         self.assertEqual(self.lineEdit(ds).text(), POOL)
 
     def test_read_several(self):
         ds = self.datasource((POOL, POOL2))
-        self.assertEqual(ds.var["TANGO"].client, "%s %s" % (POOL, POOL2))
+        self.assertEqual(ds.var["TANGO"].client, [POOL, POOL2])
         # a client without a source does not hide the other ones
         ds = DataSource()
         ds.set(XML % ("<client/>" + CLIENT % POOL2))
-        self.assertEqual(ds.var["TANGO"].client, POOL2)
+        self.assertEqual(ds.var["TANGO"].client, [POOL2])
 
     def test_apply_keeps_clients(self):
         for clients in ((POOL,), (POOL, POOL2)):
@@ -113,14 +114,14 @@ class TangoClientSourceTest(unittest.TestCase):
                 self.lineEdit(ds).setText(text)
                 ds.apply()
                 self.assertEqual(self.clients(ds), expected)
-                self.assertEqual(ds.var["TANGO"].client, " ".join(expected))
+                self.assertEqual(ds.var["TANGO"].client, expected)
 
     def test_apply_duplicated_clients(self):
         ds = self.datasource()
         self.lineEdit(ds).setText("%s %s %s %s" % (POOL, POOL2, POOL, POOL2))
         ds.apply()
         self.assertEqual(self.clients(ds), [POOL, POOL2])
-        self.assertEqual(ds.var["TANGO"].client, "%s %s" % (POOL, POOL2))
+        self.assertEqual(ds.var["TANGO"].client, [POOL, POOL2])
 
     def test_client_not_pasted_into_tree(self):
         # the client sources only in the line edit: a <client> pasted into
@@ -179,7 +180,7 @@ class TangoClientSourceTest(unittest.TestCase):
         self.assertTrue(ds.copyFromClipboard())
         self.assertEqual(ds.dataSourceName, "temp_ap")
         # no client source of the previous datasource
-        self.assertEqual(ds.var["TANGO"].client, "")
+        self.assertEqual(ds.var["TANGO"].client, [])
         self.assertEqual(ds.var["TANGO"].deviceName, "a/b/c")
         # a pasted datasource with a name: its name
         QApplication.clipboard().setText(
@@ -188,12 +189,12 @@ class TangoClientSourceTest(unittest.TestCase):
             "<client source='%s'/></datasource>" % POOL2)
         self.assertTrue(ds.copyFromClipboard())
         self.assertEqual(ds.dataSourceName, "other")
-        self.assertEqual(ds.var["TANGO"].client, POOL2)
+        self.assertEqual(ds.var["TANGO"].client, [POOL2])
 
     def test_source_with_spaces(self):
         QMessageBox.warning.reset_mock()
         ds = self.datasource(("X", "pool/a b"))
-        self.assertEqual(ds.var["TANGO"].client, "X pool/a b")
+        self.assertEqual(ds.var["TANGO"].client, ["X", "pool/a b"])
         # not reported when it is read, e.g. on each click in the tree
         ds.createGUI()
         self.assertFalse(QMessageBox.warning.called)
@@ -208,6 +209,158 @@ class TangoClientSourceTest(unittest.TestCase):
         # once
         ds.apply()
         self.assertEqual(QMessageBox.warning.call_count, 1)
+
+    def test_source_with_spaces_without_apply(self):
+        # not split without Apply
+        QMessageBox.warning.reset_mock()
+        ds = self.datasource(("X", "pool/a b"))
+        self.assertEqual(self.lineEdit(ds).text(), "X pool/a b")
+        # added to a component
+        node = ds.createNodes(True)
+        clients = node.toElement().elementsByTagName("client")
+        self.assertEqual(
+            [str(clients.item(i).toElement().attribute("source"))
+             for i in range(clients.count())], ["X", "pool/a b"])
+        # copied to the clipboard
+        ds.copyToClipboard()
+        self.assertIn('source="pool/a b"', QApplication.clipboard().text())
+        # its state stored and restored, e.g. by undo
+        state = ds.getState()
+        ds.apply()
+        self.assertEqual(QMessageBox.warning.call_count, 1)
+        ds.setState(state)
+        self.assertEqual(ds.var["TANGO"].client, ["X", "pool/a b"])
+        # a recreated dialog
+        node = ds.dialog.node
+        ds.dialog = None
+        with patch.object(DataSource, "updateNode"):
+            ds.createDialog()
+        ds.dialog.root = ds.document
+        ds.dialog.node = node
+        ds.updateNode()
+        self.assertEqual(self.clients(ds), ["X", "pool/a b"])
+        self.assertEqual(QMessageBox.warning.call_count, 1)
+        # still reported on Apply
+        ds.apply()
+        self.assertEqual(self.clients(ds), ["X", "pool/a", "b"])
+        self.assertEqual(QMessageBox.warning.call_count, 2)
+
+    def test_merge_again(self):
+        # a conflict is also found when the same tree is merged again
+        for sources in ((("A",), ("B",)), (("A",), ("A", "B"), ("C",))):
+            with self.subTest(sources=sources):
+                error, clients = self.merge(*sources)
+                self.assertIsInstance(error, IncompatibleNodeError)
+                # both datasources are shown
+                self.assertEqual(len(error.nodes), len(sources))
+                for _ in range(2):
+                    merger = Merger(self.docs[-1])
+                    merger.run()
+                    self.assertIsInstance(
+                        merger.exception, IncompatibleNodeError)
+                    self.assertEqual(
+                        str(merger.exception), str(error))
+
+    def test_merge_again_after_another_error(self):
+        # another error of a later datasource: the priority is kept
+        doc = QDomDocument()
+        ds = "<datasource type='%s' name='d'>%s</datasource>"
+        doc.setContent("<definition><field name='f'>%s</field></definition>"
+                       % "".join((ds % ("TANGO", CLIENT % "B"),
+                                  ds % ("TANGO", CLIENT % "A" + CLIENT % "B"),
+                                  ds % ("CLIENT", ""))))
+        merger = Merger(doc)
+        merger.run()
+        self.assertIsInstance(merger.exception, IncompatibleNodeError)
+        dss = doc.elementsByTagName("datasource")
+        self.assertEqual(dss.count(), 3)
+        # the last one removed by the user
+        dss.item(2).parentNode().removeChild(dss.item(2))
+        merger = Merger(doc)
+        merger.run()
+        self.assertIsNone(merger.exception)
+        clients = doc.elementsByTagName("client")
+        self.assertEqual(
+            [str(clients.item(i).toElement().attribute("source"))
+             for i in range(clients.count())], ["A", "B"])
+
+    def test_apply_keeps_nested_datasource_without_name(self):
+        for text in ("", "$datasources.z"):
+            with self.subTest(text=text):
+                ds = DataSource()
+                ds.set("<definition><datasource type='PYEVAL' name='calc'>"
+                       "<datasource type='CLIENT'><record name='x'/>"
+                       "</datasource>"
+                       "<datasource type='CLIENT'><record name='w'/>"
+                       "</datasource>"
+                       "<result name='result'>ds.result = 1</result>"
+                       "%s</datasource></definition>" % text)
+                for _ in range(2):
+                    ds.apply()
+                    root = et.fromstring(ds.get().encode("utf-8"))
+                    self.assertEqual(
+                        [rec.get("name") for rec in root.iter("record")],
+                        ["x", "w"])
+                    self.assertEqual("$datasources.z" in ds.get(), bool(text))
+
+    def test_db_parameters(self):
+        ds = DataSource()
+        ds.set("<definition><datasource type='DB' name='db'>"
+               "<database dbtype='MYSQL' hostname='localhost' port='3306'/>"
+               "<query format='SCALAR'>SELECT 1</query>"
+               "</datasource></definition>")
+        ds.createGUI()
+        db = ds.dialog.imp["DB"]
+        table = db.ui.dParameterTableWidget
+
+        def select(name, column):
+            for row in range(table.rowCount()):
+                if table.item(row, 0).text() == name:
+                    table.setCurrentCell(row, column)
+                    return table.item(row, column)
+
+        # the name is not editable
+        QMessageBox.warning.reset_mock()
+        select("DB host", 0).setText("other")
+        self.assertEqual(QMessageBox.warning.call_count, 1)
+        self.assertIs(QMessageBox.warning.call_args[0][0], ds.dialog)
+        self.assertEqual(db.dbParam["DB host"], "localhost")
+        # a password is not protected
+        QMessageBox.warning.reset_mock()
+        combo = db.ui.dParamComboBox
+        combo.setCurrentIndex(combo.findText("DB password"))
+        self.assertEqual(QMessageBox.warning.call_count, 1)
+        self.assertIs(QMessageBox.warning.call_args[0][0], ds.dialog)
+        # removed after a question
+        for answer, kept in ((QMessageBox.No, True), (QMessageBox.Yes, False)):
+            QMessageBox.question.return_value = answer
+            select("DB host", 0)
+            db.ui.dRemovePushButton.click()
+            parent, _, text = QMessageBox.question.call_args[0][:3]
+            self.assertIs(parent, ds.dialog)
+            self.assertEqual(text, "Remove parameter: DB host = 'localhost'")
+            self.assertEqual("DB host" in db.dbParam, kept)
+        ds.apply()
+        self.assertNotIn("localhost", ds.get())
+        self.assertIn("3306", ds.get())
+
+    def test_load_without_datasource(self):
+        ds = self.datasource()
+        with tempfile.NamedTemporaryFile(
+                "w", suffix=".ds.xml", delete=False) as fl:
+            fl.write("<?xml version='1.0'?><definition/>")
+        self.addCleanup(os.unlink, fl.name)
+        QMessageBox.warning.reset_mock()
+        ds.load(fl.name)
+        self.assertEqual(QMessageBox.warning.call_count, 1)
+        self.assertIn("No <datasource>", QMessageBox.warning.call_args[0][2])
+        self.assertEqual(ds.dataSourceName, "")
+        self.assertEqual(ds.var["TANGO"].client, [])
+        self.assertEqual(self.lineEdit(ds).text(), "")
+        # a new datasource can be applied
+        ds.dialog.ui.nameLineEdit.setText("new")
+        ds.apply()
+        self.assertIn('name="new"', ds.get())
 
     def test_spaced_sources_of_previous_datasource(self):
         # the read sources with spaces of a previous datasource are not
@@ -227,7 +380,7 @@ class TangoClientSourceTest(unittest.TestCase):
         tango.ui.tClientLineEdit.setText("pool/a b")
         tango.fromForm(ds)
         self.assertFalse(QMessageBox.warning.called)
-        self.assertEqual(ds.var["TANGO"].client, "pool/a b")
+        self.assertEqual(ds.var["TANGO"].client, ["pool/a", "b"])
 
     def test_merge_sources_with_spaces(self):
         # a source with a space is one source, as in the writer: not
@@ -335,23 +488,23 @@ class TangoClientSourceTest(unittest.TestCase):
         ds.load(fl.name)
         # no name and client source of the previous datasource
         self.assertEqual(ds.dataSourceName, "")
-        self.assertEqual(ds.var["TANGO"].client, "")
+        self.assertEqual(ds.var["TANGO"].client, [])
 
     def test_without_client(self):
         ds = self.datasource(())
-        self.assertEqual(ds.var["TANGO"].client, "")
+        self.assertEqual(ds.var["TANGO"].client, [])
         ds.apply()
         self.assertEqual(self.clients(ds), [])
 
     def test_reused_datasource(self):
         ds = DataSource()
         ds.set(XML % (CLIENT % POOL))
-        self.assertEqual(ds.var["TANGO"].client, POOL)
+        self.assertEqual(ds.var["TANGO"].client, [POOL])
         # another datasource: no client source of the previous one
         ds.set("<?xml version='1.0'?><definition>"
                "<datasource type='CLIENT' name='scan'>"
                "<record name='scan_id'/></datasource></definition>")
-        self.assertEqual(ds.var["TANGO"].client, "")
+        self.assertEqual(ds.var["TANGO"].client, [])
         self.assertEqual(ds.var["TANGO"].deviceName, "")
         # the defaults are not shared
         self.assertIsNot(ds.var["DB"].parameters,
@@ -364,7 +517,7 @@ class TangoClientSourceTest(unittest.TestCase):
                "member='attribute'/><record name='v'/></datasource>"
                "</definition>")
         self.assertEqual(ds.dataSourceName, "")
-        self.assertEqual(ds.var["TANGO"].client, "")
+        self.assertEqual(ds.var["TANGO"].client, [])
 
     def merge(self, *sources, select=None):
         fields = "".join(
@@ -380,6 +533,7 @@ class TangoClientSourceTest(unittest.TestCase):
             merger.selectedNode = doc.elementsByTagName(
                 "client").item(select)
         self.mergers.append(merger)
+        self.docs.append(doc)
         merger.run()
         return merger.exception, [
             str(doc.elementsByTagName("client").item(i).toElement()

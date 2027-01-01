@@ -229,13 +229,14 @@ class Merger(QThread):
                 sources.append(source)
         return sources
 
-    # merges the client elements of merged datasources, e.g. of Sardana
+    # provides the client sources of datasources to merge, e.g. of Sardana
     #     pool elements: one datasource has to contain the client sources of
     #     all other ones in the same order, as the first source with a value
-    #     is taken; without duplicates and empty sources
-    # \param elem merged datasource element with all client elements
-    # \param sources lists of client sources of the merged datasources
-    def _mergeClients(self, elem, sources):
+    #     is taken
+    # \param elems datasource elements, which are not changed
+    # \returns list of client sources of the merged datasource
+    def _mergedSources(self, elems):
+        sources = [self._clientSources(elem) for elem in elems]
         merged = max(sources, key=len)
         for srcs in sources:
             # in the same order, other sources are allowed between them
@@ -243,11 +244,29 @@ class Merger(QThread):
             if not all(src in rest for src in srcs):
                 raise IncompatibleNodeError(
                     "Incompatible client sources of %s: %s" % (
-                        str(self._getAncestors(elem)),
+                        str(self._getAncestors(elems[0])),
                         " and ".join(
                             ", ".join("'%s'" % src for src in ss)
                             for ss in (merged, srcs))),
-                    [elem])
+                    elems)
+        return merged
+
+    # merges datasources
+    # \brief All checks are done before the first change of the DOM tree, i.e.
+    #        a conflict is also found when the tree is merged again
+    # \param elem first datasource element
+    # \param others following datasource elements, mergeable with the first one
+    def _mergeDataSources(self, elem, others):
+        merged = self._mergedSources([elem] + others)
+        for other in others:
+            self._mergeNodes(elem, other)
+        self._mergeClients(elem, merged)
+
+    # orders the client elements of a merged datasource, without duplicates
+    #     and empty sources
+    # \param elem merged datasource element with all client elements
+    # \param merged list of client sources of the merged datasource
+    def _mergeClients(self, elem, merged):
         clients = self._clients(elem)
         kept = {}
         for source, client in clients:
@@ -330,26 +349,28 @@ class Merger(QThread):
             while c1 < nchildren:
                 child1 = children.item(c1)
                 elem1 = child1.toElement()
-                # client sources of the merged datasources, compared when
-                # all of them are known, i.e. not dependent on their order
+                # datasources are merged when all of them are known, i.e. not
+                # dependent on their order
                 isds = str(child1.nodeName()) == "datasource"
-                clients = [self._clientSources(elem1)] if isds else []
+                dss = []
                 c2 = c1 + 1
                 while c2 < nchildren:
                     child2 = children.item(c2)
                     if child1 != child2:
                         elem2 = child2.toElement()
                         if elem1 is not None and elem2 is not None:
-                            if self._areMergeable(elem1, elem2):
-                                if isds:
-                                    clients.append(
-                                        self._clientSources(elem2))
+                            if isds:
+                                if all(self._areMergeable(elem, elem2)
+                                       for elem in [elem1] + dss):
+                                    dss.append(elem2)
+                            elif self._areMergeable(elem1, elem2):
                                 self._mergeNodes(elem1, elem2)
                                 nchildren -= 1
                                 c2 -= 1
                     c2 += 1
-                if len(clients) > 1:
-                    self._mergeClients(elem1, clients)
+                if dss:
+                    self._mergeDataSources(elem1, dss)
+                    nchildren -= len(dss)
                 c1 += 1
 
             child = node.firstChild()

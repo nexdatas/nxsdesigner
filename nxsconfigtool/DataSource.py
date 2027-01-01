@@ -265,10 +265,17 @@ class DataSource(CommonDataSource):
                     raise ValueError("could not parse XML")
 
                 ds = DomTools.getFirstElement(self.document, "datasource")
+                # no values of a previous datasource, as in set()
+                self.reset()
                 if ds:
-                    # no values of a previous datasource, as in set()
-                    self.reset()
                     self.setFromNode(ds)
+                else:
+                    if self.dialog:
+                        # not the node of the previous document
+                        self.dialog.node = None
+                    QMessageBox.warning(
+                        self.parent, "No datasource",
+                        "No <datasource> in the file: %s" % (filename))
                 self.savedXML = self.document.toString(0)
             else:
                 QMessageBox.warning(self.parent, "Cannot open the file",
