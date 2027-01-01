@@ -266,6 +266,8 @@ class DataSource(CommonDataSource):
 
                 ds = DomTools.getFirstElement(self.document, "datasource")
                 if ds:
+                    # no values of a previous datasource, as in set()
+                    self.reset()
                     self.setFromNode(ds)
                 self.savedXML = self.document.toString(0)
             else:
@@ -285,7 +287,7 @@ class DataSource(CommonDataSource):
             QMessageBox.warning(self.parent, "Saving problem", error)
 
         except Exception as e:
-            QMessageBox.warning(self.parent, "Saving problem", e)
+            QMessageBox.warning(self.parent, "Saving problem", str(e))
             logger.warn(str(e))
         finally:
             if fh is not None:
@@ -349,7 +351,7 @@ class DataSource(CommonDataSource):
         try:
             self.createGUI()
         except Exception as e:
-            QMessageBox.warning(self, "dialog not created",
+            QMessageBox.warning(self.parent, "dialog not created",
                                 "Problems in creating a dialog %s :\n\n%s"
                                 % (self.name, str(e)))
         self.fetchElements()

@@ -660,7 +660,9 @@ class DBSource(object):
 # TANGO dialog impementation
 class TangoSource(object):
     # allowed subitems
-    subItems = ["device", "record", "client", "doc"]
+    # client sources only in the client line edit, i.e. not pasted
+    # into the component tree, which Apply would drop
+    subItems = ["device", "record", "doc"]
 
     # variables
     var = {
@@ -691,6 +693,13 @@ class TangoSource(object):
         self.ui = None
         # main datasource dialog
         self.main = main
+        # read client sources with spaces, reported on Apply
+        self.spaced = []
+
+    # clears the values of a previous datasource, e.g. the read client
+    #     sources with spaces
+    def clear(self):
+        self.spaced = []
 
     # checks if widget button should be enable
     # \returns if widget button should be enable
@@ -826,16 +835,23 @@ class TangoSource(object):
 
         # all client sources, separated by spaces
         sources = []
+        spaced = []
         client = self.main.node.firstChildElement(str("client"))
         while not client.isNull():
             attributeMap = client.attributes()
             source = str(
                 attributeMap.namedItem("source").nodeValue()
                 if attributeMap.contains("source") else "").strip()
-            if source and source not in sources:
-                sources.append(source)
+            if len(source.split()) > 1:
+                # tango sources have no spaces
+                spaced.append(source)
+            for src in source.split():
+                if src not in sources:
+                    sources.append(src)
             client = client.nextSiblingElement(str("client"))
         datasource.var['TANGO'].client = " ".join(sources)
+        # reported when they are split, i.e. on Apply, not on each read
+        self.spaced = spaced
 
     # copies parameters from form to datasource instance
     # \param datasource class
@@ -867,6 +883,18 @@ class TangoSource(object):
             if source not in sources:
                 sources.append(source)
         datasource.var['TANGO'].client = " ".join(sources)
+        # the read client sources with spaces which are split now
+        spaced = [src for src in (getattr(self, "spaced", None) or [])
+                  if all(part in sources for part in src.split())]
+        self.spaced = []
+        if spaced:
+            QMessageBox.warning(
+                self.main, "Client source with spaces",
+                "The client sources %s contain spaces: they are stored "
+                "as the client sources %s" % (
+                    ", ".join("'%s'" % src for src in spaced),
+                    ", ".join("'%s'" % part for src in spaced
+                              for part in src.split())))
 
     # creates datasource nodes
     # \param datasource class
@@ -1002,7 +1030,7 @@ class PyEvalSource(object):
                         doc.importNode(child, True))
                     datasource.var['PYEVAL'].dataSources[name] = str(
                         doc.toString(0))
-                    child = child.nextSiblingElement("datasource")
+            child = child.nextSiblingElement(str("datasource"))
 
         datasource.var['PYEVAL'].input = " ".join(
             "ds." + (d[13:] if (len(d) > 13 and d[:13] == "$datasources.")

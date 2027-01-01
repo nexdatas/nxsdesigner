@@ -1,10 +1,11 @@
 2026-12-31 Jan Kotanski <jankotan@gmail.com>
 	* add the client source of TANGO datasources, i.e. <client source="..."/>, e.g. of the Sardana pool element for the value of a scan, kept when the datasource is edited
 	* several client sources separated by spaces, all of them kept on Apply; conflicting client sources reported when components are merged; the values of a previous datasource cleared when another one is loaded
-	* client sources without duplicates; merged into their union if one of them contains the other one; the name, type and doc of a previous datasource cleared when another one is loaded
+	* client sources without duplicates; datasources merged if one of them contains the client sources of all other ones in the same order, i.e. with the same priority, not dependent on the order of the datasources; the name, type and doc of a previous datasource cleared when another one is loaded
 	* client sources edited only in the client line edit, not pasted into or added to the component tree, where Apply would drop them; the name of the datasource kept when a datasource without a name is pasted; client sources with spaces split with a warning
-	* client sources with spaces reported once on Apply, with their split parts only, not on each read; split also when components are merged; the values of a previous datasource also cleared when a datasource file is loaded
-	* merged datasources with one client element per client source, split by spaces, without duplicates and empty sources; the read client sources with spaces of a previous datasource cleared
+	* client sources with spaces reported once on Apply, with their split parts only, not on each read; the values of a previous datasource also cleared when a datasource file is loaded
+	* merged datasources with one client element per client source, not split by spaces, without duplicates and empty sources, a selected client element stays selected; the read client sources with spaces of a previous datasource cleared
+	* no endless loop for PYEVAL datasources with a nested datasource without a name; the errors of the datasource dialog shown
 	* tagged as v2.4.0
 
 2026-11-25 Jan Kotanski <jankotan@gmail.com>
