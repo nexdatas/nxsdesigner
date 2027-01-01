@@ -358,16 +358,16 @@ class DBSource(object):
         self.main.updateUi(combo)
 
     # calls updateUi when the name text is changing
-    # \param text the edited text
-    def __dParamComboBox(self, text):
-        param = str(text)
+    def __dParamComboBox(self, _=None):
+        # the signal provides the index
+        param = str(self.ui.dParamComboBox.currentText())
         if param == 'DB password':
             QMessageBox.warning(
-                self, "Unprotected password",
+                self.main, "Unprotected password",
                 "Please note that there is no support for "
                 "any password protection")
 
-        self.populateParameters(str(text))
+        self.populateParameters(param)
 
     # adds an parameter
     #  \brief It runs the Parameter Dialog and fetches parameter name
@@ -393,8 +393,8 @@ class DBSource(object):
         param = self.__currentTableParameter()
         if param is None:
             return
-        if QMessageBox.question(self, "Parameter - Remove",
-                                "Remove parameter: %s = \'%s\'".encode()
+        if QMessageBox.question(self.main, "Parameter - Remove",
+                                "Remove parameter: %s = \'%s\'"
                                 % (param, self.dbParam[str(param)]),
                                 QMessageBox.Yes | QMessageBox.No,
                                 QMessageBox.Yes) == QMessageBox.No:
@@ -415,7 +415,7 @@ class DBSource(object):
             self.dbParam[str(param)] = str(item.text())
         if column == 0:
             QMessageBox.warning(
-                self, "Parameter name is not editable",
+                self.main, "Parameter name is not editable",
                 "To change the parameter name, "
                 "please remove the parameter and add the new one")
         self.populateParameters()
@@ -660,6 +660,8 @@ class DBSource(object):
 # TANGO dialog impementation
 class TangoSource(object):
     # allowed subitems
+    # client sources only in the client line edit, i.e. not pasted
+    # into the component tree, which Apply would drop
     subItems = ["device", "record", "doc"]
 
     # variables
@@ -677,7 +679,11 @@ class TangoSource(object):
         # encoding for DevEncoded Tango types
         'encoding': u'',
         # group for Tango DataSources
-        'group': u''
+        'group': u'',
+        # list of client sources, e.g. of the Sardana pool element, for
+        # the value of a scan; as they were read, i.e. also with spaces,
+        # until Apply
+        'client': []
     }
 
     # \param main datasource dialog
@@ -712,7 +718,9 @@ class TangoSource(object):
             self.ui.tPortLineEdit, self.ui.tEncodingLineEdit)
         self.main.setTabOrder(
             self.ui.tEncodingLineEdit, self.ui.tGroupLineEdit)
-        self.main.setTabOrder(self.ui.tGroupLineEdit, last)
+        self.main.setTabOrder(
+            self.ui.tGroupLineEdit, self.ui.tClientLineEdit)
+        self.main.setTabOrder(self.ui.tClientLineEdit, last)
 
     # updates datasource ui
     # \param datasource class
@@ -738,6 +746,9 @@ class TangoSource(object):
             self.ui.tEncodingLineEdit.setText(datasource.var['TANGO'].encoding)
         if datasource.var['TANGO'].group is not None:
             self.ui.tGroupLineEdit.setText(datasource.var['TANGO'].group)
+        if datasource.var['TANGO'].client is not None:
+            self.ui.tClientLineEdit.setText(
+                " ".join(datasource.var['TANGO'].client))
 
     # calls updateUi when the name text is changing
     def __tDevNameLineEdit(self):
@@ -817,6 +828,19 @@ class TangoSource(object):
                 attributeMap.namedItem("group").nodeValue()
                 if attributeMap.contains("group") else "")
 
+        # all client sources
+        sources = []
+        client = self.main.node.firstChildElement(str("client"))
+        while not client.isNull():
+            attributeMap = client.attributes()
+            source = str(
+                attributeMap.namedItem("source").nodeValue()
+                if attributeMap.contains("source") else "").strip()
+            if source and source not in sources:
+                sources.append(source)
+            client = client.nextSiblingElement(str("client"))
+        datasource.var['TANGO'].client = sources
+
     # copies parameters from form to datasource instance
     # \param datasource class
     def fromForm(self, datasource):
@@ -841,6 +865,24 @@ class TangoSource(object):
         datasource.var['TANGO'].encoding = str(
             self.ui.tEncodingLineEdit.text())
         datasource.var['TANGO'].group = str(self.ui.tGroupLineEdit.text())
+        # sources separated by spaces, without duplicates
+        sources = []
+        for source in str(self.ui.tClientLineEdit.text()).split():
+            if source not in sources:
+                sources.append(source)
+        # the read client sources with spaces which are split now
+        spaced = [src for src in (datasource.var['TANGO'].client or [])
+                  if len(src.split()) > 1
+                  and all(part in sources for part in src.split())]
+        datasource.var['TANGO'].client = sources
+        if spaced:
+            QMessageBox.warning(
+                self.main, "Client source with spaces",
+                "The client sources %s contain spaces: they are stored "
+                "as the client sources %s" % (
+                    ", ".join("'%s'" % src for src in spaced),
+                    ", ".join("'%s'" % part for src in spaced
+                              for part in src.split())))
 
     # creates datasource nodes
     # \param datasource class
@@ -871,6 +913,11 @@ class TangoSource(object):
                                 str(datasource.var['TANGO'].group))
         elem.appendChild(device)
 
+        for source in datasource.var['TANGO'].client or []:
+            client = root.createElement(str("client"))
+            client.setAttribute(str("source"), str(source))
+            elem.appendChild(client)
+
 
 # PYEVAL dialog impementation
 class PyEvalSource(object):
@@ -886,7 +933,9 @@ class PyEvalSource(object):
         # pyeval python script
         'script': "",
         # pyeval datasources
-        'dataSources': {}
+        'dataSources': {},
+        # pyeval datasources without a name, which cannot be in the input
+        'unnamed': []
     }
 
     # \param main datasource dialog
@@ -956,6 +1005,7 @@ class PyEvalSource(object):
         dslist = str(ds).strip().split() \
             if str(ds).strip() else []
         datasource.var['PYEVAL'].dataSources = {}
+        datasource.var['PYEVAL'].unnamed = []
         child = self.main.node.firstChildElement(
             str("datasource"))
         while not child.isNull():
@@ -963,15 +1013,17 @@ class PyEvalSource(object):
                 attributeMap = child.attributes()
                 name = str(
                     attributeMap.namedItem("name").nodeValue()
-                    if attributeMap.contains("name") else "")
-                if name.strip():
-                    dslist.append(name.strip())
-                    doc = QDomDocument()
-                    doc.appendChild(
-                        doc.importNode(child, True))
-                    datasource.var['PYEVAL'].dataSources[name] = str(
-                        doc.toString(0))
-                    child = child.nextSiblingElement("datasource")
+                    if attributeMap.contains("name") else "").strip()
+                doc = QDomDocument()
+                doc.appendChild(
+                    doc.importNode(child, True))
+                xml = str(doc.toString(0))
+                if name:
+                    dslist.append(name)
+                    datasource.var['PYEVAL'].dataSources[name] = xml
+                else:
+                    datasource.var['PYEVAL'].unnamed.append(xml)
+            child = child.nextSiblingElement(str("datasource"))
 
         datasource.var['PYEVAL'].input = " ".join(
             "ds." + (d[13:] if (len(d) > 13 and d[:13] == "$datasources.")
@@ -994,6 +1046,18 @@ class PyEvalSource(object):
         script = script.replace('\t', '    ')
         datasource.var['PYEVAL'].script = script
 
+    # appends a nested datasource
+    # \param xml datasource xml string
+    # \param root root node
+    # \param elem datasource node
+    def __appendDataSource(self, xml, root, elem):
+        document = QDomDocument()
+        if not document.setContent(xml):
+            raise ValueError("could not parse XML")
+        if self.main and hasattr(self.main, "root"):
+            dsnode = DomTools.getFirstElement(document, "datasource")
+            elem.appendChild(root.importNode(dsnode, True))
+
     # creates datasource nodes
     # \param datasource class
     # \param root root node
@@ -1015,24 +1079,17 @@ class PyEvalSource(object):
                 .replace("\t", "    "))
             res.appendChild(script)
         elem.appendChild(res)
+        for xml in datasource.var['PYEVAL'].unnamed:
+            self.__appendDataSource(xml, root, elem)
         if datasource.var['PYEVAL'].input:
             dslist = str(datasource.var['PYEVAL'].input).split()
             newds = ""
             for d in dslist:
                 name = d[3:] if (len(d) > 3 and d[:3] == 'ds.') else d
                 if name in datasource.var['PYEVAL'].dataSources.keys():
-                    document = QDomDocument()
-                    if not document.setContent(
-                            datasource.var['PYEVAL'].dataSources[name]):
-                        raise ValueError("could not parse XML")
-                    else:
-                        if self.main and hasattr(self.main, "root"):
-
-                            dsnode = DomTools.getFirstElement(
-                                document, "datasource")
-                            child = root.importNode(dsnode, True)
-                            elem.appendChild(child)
-
+                    self.__appendDataSource(
+                        datasource.var['PYEVAL'].dataSources[name],
+                        root, elem)
                 else:
                     newds = "\n ".join([newds, "$datasources." + name])
 

@@ -494,7 +494,13 @@ class DataSourceMethods(object):
                     self.__datasource.document, "datasource")
         if not self.__dialog.node:
             return
+        # no values of a previous datasource, e.g. its client source,
+        # but its name without a name of the pasted datasource
+        name = self.__datasource.dataSourceName
+        self.__datasource.reset()
         self.setFromNode(self.__dialog.node)
+        if not self.__datasource.dataSourceName:
+            self.__datasource.dataSourceName = name
 
         return True
 

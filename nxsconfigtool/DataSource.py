@@ -92,7 +92,16 @@ class CommonDataSource(object):
         for ds, cl in DataSourceDlg.dsTypes.items():
             self.var[ds] = Variables()
             for vr in cl.var.keys():
-                setattr(self.var[ds], vr, cl.var[vr])
+                # copies: the defaults are not shared between datasources
+                setattr(self.var[ds], vr, copy.copy(cl.var[vr]))
+
+    # resets the datasource before another one is loaded
+    # \brief It sets the name, type, doc and variables to default values
+    def reset(self):
+        self.dataSourceType = 'CLIENT'
+        self.dataSourceName = u''
+        self.doc = u''
+        self.clear()
 
     # provides the state of the datasource dialog
     # \returns state of the datasource in tuple
@@ -256,8 +265,17 @@ class DataSource(CommonDataSource):
                     raise ValueError("could not parse XML")
 
                 ds = DomTools.getFirstElement(self.document, "datasource")
+                # no values of a previous datasource, as in set()
+                self.reset()
                 if ds:
                     self.setFromNode(ds)
+                else:
+                    if self.dialog:
+                        # not the node of the previous document
+                        self.dialog.node = None
+                    QMessageBox.warning(
+                        self.parent, "No datasource",
+                        "No <datasource> in the file: %s" % (filename))
                 self.savedXML = self.document.toString(0)
             else:
                 QMessageBox.warning(self.parent, "Cannot open the file",
@@ -276,7 +294,7 @@ class DataSource(CommonDataSource):
             QMessageBox.warning(self.parent, "Saving problem", error)
 
         except Exception as e:
-            QMessageBox.warning(self.parent, "Saving problem", e)
+            QMessageBox.warning(self.parent, "Saving problem", str(e))
             logger.warn(str(e))
         finally:
             if fh is not None:
@@ -330,6 +348,8 @@ class DataSource(CommonDataSource):
 
         ds = DomTools.getFirstElement(self.document, "datasource")
         if ds:
+            # no values of a previous datasource, e.g. its client source
+            self.reset()
             self.setFromNode(ds)
             if new:
                 self.savedXML = ""
@@ -338,7 +358,7 @@ class DataSource(CommonDataSource):
         try:
             self.createGUI()
         except Exception as e:
-            QMessageBox.warning(self, "dialog not created",
+            QMessageBox.warning(self.parent, "dialog not created",
                                 "Problems in creating a dialog %s :\n\n%s"
                                 % (self.name, str(e)))
         self.fetchElements()
